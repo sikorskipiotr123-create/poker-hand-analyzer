@@ -2,7 +2,7 @@ import type { EquityMethod } from './poker';
 import { getRangeHand, type RangeHandKey } from './range';
 import type { AppLanguage } from './i18n';
 
-export const POSITIONS = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'] as const;
+export const POSITIONS = ['UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO', 'BTN', 'SB', 'BB', 'BTN/SB'] as const;
 export type Position = (typeof POSITIONS)[number];
 export const OPPONENT_PROFILES = ['unknown', 'nit', 'tag', 'lag', 'passive_fish', 'aggressive_fish', 'maniac', 'custom'] as const;
 export type OpponentProfile = (typeof OPPONENT_PROFILES)[number];
@@ -32,6 +32,7 @@ export type CallEVFact =
   | { status: 'unknown'; reason: 'equity-unknown' | 'no-active-call' };
 export type MathematicalContext = { equity: EquityFact; requiredEquity: number; callEV: CallEVFact };
 export type AIAnalysisContext = {
+  importedDecision?: {schemaVersion:1;participantCount:number;participants:import('./game-import-contract').ImportPlayer[];blinds:{small:number;big:number};decision:import('./game-import-contract').HeroDecision;selectedVillainId:string;rangeAssumption:string};
   language: AppLanguage;
   blinds: { smallBlindBb: number; bigBlindBb: number };
   hero: { cards: string[]; position: Position; range: AnalysisRange };

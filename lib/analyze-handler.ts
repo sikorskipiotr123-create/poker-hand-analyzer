@@ -1,3 +1,4 @@
+import { resolveImportedAnalysisRequest } from './game-import-analysis';
 import { translate } from './i18n';
 import { getAICostPolicy } from './ai-cost-controls';
 import { acquireAnalysisSlot, type AIConcurrencyLimiter, type AIConcurrencyAdmission } from './analyze-concurrency';
@@ -88,9 +89,10 @@ async function analyzeWithinDeadline(request: Request, provider: AnalysisProvide
   try { body = JSON.parse(raw); } catch { whole.check(); return json({ error: 'invalid_request', message: 'Request body must be valid JSON.' }, 400); }
   whole.check();
   let context: AIAnalysisContext;
-  try { context = verifyDeterministicMath(validateAIAnalysisContext(body)); }
+  try { context = body && typeof body==='object' && 'importedHand' in body ? await resolveImportedAnalysisRequest(body,request) : verifyDeterministicMath(validateAIAnalysisContext(body)); }
   catch (error) {
     whole.check();
+    if(error instanceof Error&&/^Shared import/.test(error.message))return json({error:'import_store_unavailable',message:'Imported hand store is unavailable. Please retry.'},503);
     const message = error instanceof AnalysisInputError ? error.message : 'Analysis input is invalid.';
     const code = /action history|action position|action resolution/i.test(message) ? 'invalid_action_history' : /card|board|hero|villain|range|position|profile|statistics|stack|spr|pot|equity|ev/i.test(message) ? 'invalid_hand_data' : 'invalid_input';
     console.warn('[Analyze API] request validation failed', { code });

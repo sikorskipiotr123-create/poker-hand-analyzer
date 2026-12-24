@@ -35,6 +35,8 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=high
+      - name: Install Redis for isolated integration tests
+        run: sudo apt-get update && sudo apt-get install -y redis-server
       - name: Run automated tests
         run: npm test
       - name: Lint

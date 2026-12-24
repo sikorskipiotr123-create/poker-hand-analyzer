@@ -45,3 +45,16 @@ pnpm-debug.log*
 # Local preparation artifacts
 /work/
 /outputs/
+
+.data/
+.test-data/
+.rollback/
+__pycache__/
+*.sqlite
+*.sqlite-*
+*.db
+*.db-*
+*.enc
+*.tgz
+*.tar.gz
+*.zip

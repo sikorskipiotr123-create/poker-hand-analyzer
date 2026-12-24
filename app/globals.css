@@ -50,3 +50,48 @@
 .ai-action-row .ai-amount-field{min-width:0;}
 .ai-amount-field .ai-action-resolution{align-self:start;max-width:100%;font-size:12px;line-height:1.35;overflow-wrap:anywhere;}
 @media(max-width:650px){.ai-blinds-row{grid-template-columns:repeat(2,minmax(0,1fr));}}
+
+/* Stage 5: imported history reuses the existing poker math and AI review. */
+.game-import-page{max-width:1200px;margin:auto;padding:30px 20px}.game-import-page>header{margin-bottom:24px}.game-import-page h1{font-size:28px;margin:18px 0}.game-import-page>.surface{padding:24px;margin:18px 0;border-radius:12px}.game-import-page select{max-width:100%;padding:12px;background:#162120;color:#e7ebdf;border:1px solid #54705b;border-radius:7px}.game-import-page table{width:100%;border-collapse:collapse;font-size:12px}.game-import-page th,.game-import-page td{text-align:left;border-bottom:1px solid #ffffff15;padding:10px}.import-actions{padding-left:24px;line-height:1.8;font-size:12px}.import-facts{padding:18px 0}.import-confirm{display:flex;align-items:center;gap:12px;margin:20px 0}.import-confirm input{width:20px;height:20px}.import-buttons{display:flex;gap:15px;flex-wrap:wrap}.game-import-page details summary{cursor:pointer;padding:12px}@media(max-width:650px){.game-import-page{padding:16px 10px}.game-import-page>.surface{padding:15px;overflow:auto}.game-import-page th,.game-import-page td{font-size:10px;padding:7px}}
+
+.import-range-fieldset{border:0;padding:0;margin:0;min-width:0}.import-range-fieldset:disabled{opacity:.65}
+
+/* The math workspace starts with the hand. Optional controls follow the result. */
+.page-wrap > .analysis-mode-switch {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.guided-workspace {
+  max-width: 1000px;
+  margin-inline: auto;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 16px;
+}
+
+.guided-workspace > .surface { order: 0; }
+.guided-workspace > .input-panel { padding: 24px; }
+.guided-hands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.guided-hands h3 { margin: 0 0 12px; }
+.guided-hands h3 small { font-size: .68em; font-weight: 500; }
+.guided-hands .input-card-row { flex-wrap: wrap; }
+
+.guided-heading { margin: 0; font-size: clamp(1.3rem, 3vw, 1.75rem); }
+.guided-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 16px; }
+.guided-workspace .equity-primary + .recommendation-card { margin-top: 16px; }
+
+.guided-advanced { max-width: 1000px; margin: 20px auto 0; padding: 18px 22px; }
+.guided-advanced > summary { cursor: pointer; font-weight: 700; }
+.guided-advanced-controls { display: grid; gap: 12px; margin-block: 16px; }
+.guided-advanced-controls h3 { margin-top: 0; }
+
+@media (max-width: 850px) {
+  .guided-workspace > .input-panel, .guided-advanced { padding: 16px; }
+}
+
+.guided-ai { max-width: 1000px; margin-inline: auto; }
+.guided-ai .ai-form-grid { grid-template-columns: minmax(0, 1fr); }
+.guided-ai .ai-card-group { min-width: 0; }
+.guided-ai .ai-card-group h4 { margin: 0 0 10px; }
+.guided-ai .guided-ai-advanced { width: 100%; margin-top: 0; }

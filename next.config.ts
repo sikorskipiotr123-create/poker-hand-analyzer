@@ -1,4 +1,6 @@
 import type { NextConfig } from 'next';
+import { PHASE_PRODUCTION_SERVER } from 'next/constants';
+import { validateStagingEnvironment } from './lib/staging-environment';
 import { BASE_SECURITY_HEADERS, BASE_CSP } from './lib/security-headers';
 
 const nextConfig: NextConfig = {
@@ -8,4 +10,7 @@ const nextConfig: NextConfig = {
     return [{ source: '/:path*', headers: Object.entries({ ...BASE_SECURITY_HEADERS, 'Content-Security-Policy': BASE_CSP }).map(([key, value]) => ({ key, value })) }];
   },
 };
-export default nextConfig;
+export default function configuration(phase:string){
+  if (phase === PHASE_PRODUCTION_SERVER && process.env.DEPLOYMENT_ENV) validateStagingEnvironment();
+  return nextConfig;
+}

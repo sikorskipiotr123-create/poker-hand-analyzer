@@ -266,3 +266,7 @@ Environment changes require a new deployment. The application kill switch does n
 ---
 
 Built as an independently developed full-stack portfolio project.
+
+## Poker Game import
+
+The analyzer can receive completed hands from a separately configured Poker Game deployment. Import needs canonical HTTPS origins on separate hosts, a server-only transfer secret and a dedicated shared Redis namespace. An unconfigured deployment keeps the import endpoint unavailable and still supports manual analysis. Imported hand context is encrypted and expires after 30 minutes. See the server-only placeholders in the environment example.

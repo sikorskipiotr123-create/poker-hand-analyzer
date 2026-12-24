@@ -87,7 +87,7 @@ export function validateAIAnalysisResult(value: unknown, context: AIAnalysisCont
   const suppliedStreets = requireObject(root.streetAnalysis, 'streetAnalysis', 'The AI response has an invalid street analysis.');
   requireExactKeys(suppliedStreets, [...STREETS], 'streetAnalysis', 'The AI response has an invalid street analysis.');
   const streetAnalysis = {} as AIAnalysisResult['streetAnalysis'];
-  const applicable = new Set<Street>(context.actionHistory.map(({ street }) => street));
+  const applicable = new Set<Street>(context.importedDecision?context.importedDecision.decision.priorActions.map(a=>a.street):context.actionHistory.map(({ street }) => street));
   if (context.board.length >= 3) applicable.add('flop');
   if (context.board.length >= 4) applicable.add('turn');
   if (context.board.length >= 5) applicable.add('river');

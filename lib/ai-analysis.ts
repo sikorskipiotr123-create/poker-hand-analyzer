@@ -135,7 +135,7 @@ export function validateAIAnalysisContext(input: unknown): AIAnalysisContext {
   return input as unknown as AIAnalysisContext;
 }
 
-export function buildPokerPrompt(context: AIAnalysisContext): PromptParts {
+function buildBasePokerPrompt(context: AIAnalysisContext): PromptParts {
   const actualVillain = context.villain.cards.length ? context.villain.cards.join(' ') : 'unknown';
   const board = context.board.length ? context.board.join(' ') : '(preflop; no board cards)';
   const actions = context.actionHistory.length ? context.actionHistory.map((item) => {
@@ -163,7 +163,7 @@ export function deriveInputQuality(context: AIAnalysisContext): { confidence: AI
   if (context.villain.cards.length === 0 && context.villain.range.mode === 'auto') missing.push(t('missingVillainHand'));
   if (context.hero.range.mode === 'auto') missing.push(t('missingHeroRange'));
   if (context.villain.range.mode === 'auto') missing.push(t('missingVillainRange'));
-  if (context.actionHistory.length === 0) missing.push(t('missingActions'));
+  if (context.actionHistory.length === 0 && !context.importedDecision) missing.push(t('missingActions'));
   if (context.board.length < 5) missing.push(context.board.length === 0 ? t('missingPreflop') : t('missingBoard', { count: context.board.length }));
   if (context.villain.profile === 'custom' && Object.values(context.villain.stats).every((value) => value === null)) missing.push(t('missingCustomStats'));
   missing.push(t('missingStack'));
@@ -186,4 +186,10 @@ export function createMathematicalSummary(context: AIAnalysisContext): string {
   return lang === 'pl'
     ? `Equity Hero przeciw Villainowi: ${equity}. Wymagane equity (pot odds): ${formatNumber(lang, math.requiredEquity * 100, 1)}%. EV calla: ${ev}. Metoda obliczeń: ${method}. Pula przed betem: ${formatNumber(lang, pot.currentPotBb, 2)} bb; bet Villaina: ${formatNumber(lang, pot.villainBetBb, 2)} bb; call Hero: ${formatNumber(lang, pot.callAmountBb, 2)} bb; pula po callu: ${formatNumber(lang, pot.finalPotBb, 2)} bb.`
     : `Hero equity vs Villain: ${equity}. Required equity (pot odds): ${formatNumber(lang, math.requiredEquity * 100, 1)}%. Call EV: ${ev}. Calculation method: ${method}. Pot before bet: ${formatNumber(lang, pot.currentPotBb, 2)} bb; Villain bet: ${formatNumber(lang, pot.villainBetBb, 2)} bb; Hero call: ${formatNumber(lang, pot.callAmountBb, 2)} bb; final pot after call: ${formatNumber(lang, pot.finalPotBb, 2)} bb.`;
+}
+
+/** Server-owned import context supersedes the manual two-player history projection. */
+export function buildPokerPrompt(context:AIAnalysisContext):PromptParts {
+ const base=buildBasePokerPrompt(context);const imported=context.importedDecision;if(!imported)return base;
+ return {system:base.system+`\nIMPORTED DECISION MODE: The structured import is the complete primary action history of ALL participants up to the selected Hero decision. The manual two-player actionHistory is empty deliberately; do not interpret that as missing preflop history. Treat blind posts as the first wager, open raise as 2-bet, then actual 3-bet/4-bet/5-bet; short raises do not automatically reopen betting. Explain cold calls, squeezes, folds, retained contributions and dead money. Distinguish a call of a 4-bet from a call of an open. Use the supplied integer-chip ledger and labels; do not invent arithmetic. Confirmed facts from the authenticated game ledger are distinct from user-confirmed range assumptions and qualitative strategic inference. Estimated ranges are NOT measured facts or GTO solutions. No future cards, future actions, later revealed opponent cards or final result are supplied. Never infer them. In multiway mode there is no supported numeric equity/EV model: discuss qualitatively and explicitly state this limitation. In imported contexts pot.currentPotBb already includes prior wagers and can exclude uncalled excess; villainBetBb=0 is an adapter convention to avoid double counting, not a claim that Villain checked. In heads-up mode equity and call EV are conditional on the user-confirmed range with no future betting tree. Do not recommend an illegal action outside decision.legalActions.`,user:base.user+'\n\nAUTHENTICATED GAME FACTS — STRUCTURED CHRONOLOGICAL KNOWLEDGE BEFORE HERO DECISION (chips, divide by blinds.big for BB; no future information):\n'+JSON.stringify(imported)};
 }

@@ -98,7 +98,7 @@ export function calculateActionState(
   let streetContributions: Record<Player, number> = { hero: 0, villain: 0 };
   // Untracked seats post the configured dead blinds; tracked blind players can post only their stack.
   for (const [position, amount] of [['SB', validBlinds.smallBlindBb], ['BB', validBlinds.bigBlindBb]] as const) {
-    const player: Player | null = positions.hero === position ? 'hero' : positions.villain === position ? 'villain' : null;
+    const player: Player | null = (positions.hero === position || (position === 'SB' && positions.hero === 'BTN/SB')) ? 'hero' : (positions.villain === position || (position === 'SB' && positions.villain === 'BTN/SB')) ? 'villain' : null;
     const posted = player ? Math.min(amount, startingStack(player)) : amount;
     potBb += posted;
     if (player) { total[player] += posted; streetContributions[player] += posted; }

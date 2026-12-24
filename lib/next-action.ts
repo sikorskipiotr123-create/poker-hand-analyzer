@@ -12,8 +12,8 @@ export type NextActionSuggestion = {
   reason: 'fold' | 'all-in' | 'invalid' | 'river-complete' | null;
 };
 
-const preflopOrder: Position[] = ['UTG', 'HJ', 'CO', 'BTN', 'SB', 'BB'];
-const postflopOrder: Position[] = ['SB', 'BB', 'UTG', 'HJ', 'CO', 'BTN'];
+const preflopOrder: Position[] = ['UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO', 'BTN', 'BTN/SB', 'SB', 'BB'];
+const postflopOrder: Position[] = ['SB', 'BB', 'UTG', 'UTG+1', 'UTG+2', 'MP', 'LJ', 'HJ', 'CO', 'BTN', 'BTN/SB'];
 const streetNext: Record<Street, Street | null> = { preflop: 'flop', flop: 'turn', turn: 'river', river: null };
 export function getNextStreet(street: Street): Street | null { return streetNext[street]; }
 
