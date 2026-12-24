@@ -1,3 +1,4 @@
+import { readBoundedBody } from './analyze-request-body';
 import { AICostConfigurationError, getAICostPolicy } from './ai-cost-controls';
 import { awaitWithSignal, throwIfCancelled } from './request-cancellation';
 import { AI_ANALYSIS_JSON_SCHEMA } from './ai-response';
@@ -90,6 +91,7 @@ export async function requestOpenAIAnalysis(prompt: PromptParts, signal: AbortSi
   try {
     response = await awaitWithSignal(signal, () => fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
+      redirect: 'error',
       headers: { Authorization: 'Bearer ' + apiKey, 'Content-Type': 'application/json' },
       signal,
       body: JSON.stringify({
@@ -108,7 +110,7 @@ export async function requestOpenAIAnalysis(prompt: PromptParts, signal: AbortSi
     throwIfCancelled(signal);
   } catch (error) {
     throwIfCancelled(signal);
-    const errorName = error instanceof Error ? error.name : 'UnknownError';
+    const errorName = error instanceof Error && ['AbortError', 'TimeoutError'].includes(error.name) ? error.name : 'UnknownError';
     console.error('[OpenAI Responses API] network request failed', { errorName, aborted: signal.aborted, elapsedMs: Date.now() - requestStartedAt, timeoutSource: signal.aborted ? 'application_provider_deadline' : errorName === 'TimeoutError' ? 'provider_transport' : 'network_connection' });
     if (signal.aborted || (error instanceof Error && error.name === 'AbortError')) throw new AnalysisServiceError('timeout');
     throw new AnalysisServiceError('network_error');
@@ -117,26 +119,23 @@ export async function requestOpenAIAnalysis(prompt: PromptParts, signal: AbortSi
     // Log only provider status metadata. Never log request headers, request bodies, or credentials.
     let providerError: Record<string, unknown> = {};
     try {
-      const payload: unknown = await awaitWithSignal(signal, () => response.json());
+      const payload: unknown = JSON.parse(await readBoundedBody(response, signal, 16_384));
       throwIfCancelled(signal);
       if (isObject(payload) && isObject(payload.error)) providerError = payload.error;
     } catch { throwIfCancelled(signal); /* Some upstream failures return no JSON body. */ }
     console.error('[OpenAI Responses API] request rejected', {
       status: response.status,
       elapsedMs: Date.now() - requestStartedAt,
-      type: typeof providerError.type === 'string' ? providerError.type : undefined,
-      code: typeof providerError.code === 'string' ? providerError.code : undefined,
-      param: typeof providerError.param === 'string' ? providerError.param : undefined,
     });
     if (response.status === 401) throw new AnalysisServiceError('not_configured');
     if ([403, 404].includes(response.status)) throw new AnalysisServiceError('configuration_error');
-    if (response.status === 402 || ['insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active', 'usage_limit_reached'].includes(String(providerError.code))) throw new AnalysisServiceError('billing_quota');
+    if (response.status === 402 || typeof providerError.code === 'string' && ['insufficient_quota', 'billing_hard_limit_reached', 'billing_not_active', 'usage_limit_reached'].includes(providerError.code)) throw new AnalysisServiceError('billing_quota');
     if (response.status === 408 || response.status === 504) throw new AnalysisServiceError('timeout');
     throw new AnalysisServiceError('provider_error');
   }
 
   let payload: unknown;
-  try { payload = await awaitWithSignal(signal, () => response.json()); throwIfCancelled(signal); } catch {
+  try { payload = JSON.parse(await readBoundedBody(response, signal, 2_000_000)); throwIfCancelled(signal); } catch {
     throwIfCancelled(signal);
     logMalformedResponse('invalid_provider_json', {
       httpStatus: response.status,

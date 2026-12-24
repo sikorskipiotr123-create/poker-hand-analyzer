@@ -4,6 +4,7 @@ import { validateStagingEnvironment } from './lib/staging-environment';
 import { BASE_SECURITY_HEADERS, BASE_CSP } from './lib/security-headers';
 
 const nextConfig: NextConfig = {
+  productionBrowserSourceMaps: false,
   async headers() {
     // Baseline also covers public static assets and framework-generated responses.
     // Middleware supplies a fresh nonce policy for documents; the API supplies default-src none.

@@ -11,7 +11,7 @@ The digest comparison avoids early-exit character comparison of secrets; JavaScr
 
 Missing, weak or whitespace-padded server configuration fails closed with HTTP 503. Missing/invalid authorization returns HTTP 401 with the existing Basic challenge. Both are no-store responses with security headers. Polish and English UI messages handle these API errors. Proxy headers, middleware-skip headers, `NODE_ENV`, request flags and a missing secret cannot opt out of authentication.
 
-The dedicated `checkAnalyzeAccess` function is the intentional future replacement point. There is **no runtime public-mode switch** that can accidentally disable the private deployment gate.
+The dedicated `checkAnalyzeAccess` function enforces the deployment access mode. Only explicit `APPLICATION_ACCESS_MODE=public` permits anonymous access; absent configuration defaults to private and an invalid mode fails closed.
 
 Cross-origin checks, strict JSON, the 32 KiB body cap, server mathematical verification, the OpenAI provider deadline and shared Redis limits remain unchanged: **5 validated requests per IP per UTC day and 100 globally per UTC day**. Unauthorized requests never consume that quota. Authentication-failure throttling is a separate deployment concern; this change does not add or reduce application quotas.
 
@@ -35,9 +35,9 @@ Images permit self/data; browser connections permit self only. Frames, media and
 
 API JSON and authentication-error responses use `default-src 'none'`. Global static-asset headers use the baseline policy; the nonce policy applies to HTML. CSP is an extra containment layer, not input sanitization or a guarantee against XSS. Older CSP implementations may not implement `strict-dynamic`; `'self'` is its compatibility fallback. Permissions-Policy support also varies by browser.
 
-## Future public, account-free launch
+## Public, account-free operation
 
-Make a reviewed code change that replaces the private policy in `lib/analyze-access.ts` and removes the middleware Basic gate **while preserving nonce generation and all response headers**. Update authentication regression tests to assert the intended public policy. Merely deleting `DEPLOYMENT_ACCESS_SECRET` or changing repository visibility does not launch the app publicly: both gates continue to fail closed or require authorization.
+Explicit public mode omits the deployment-wide Basic challenge while preserving nonce generation and all response headers. Merely deleting `DEPLOYMENT_ACCESS_SECRET` or changing repository visibility does not switch the access mode.
 
 Retain request-origin/Fetch Metadata checks, server mathematical verification, Redis fail-closed behavior, the exact existing quotas, body limits and provider timeouts. Verify the production ingress replaces untrusted forwarding headers before IP/origin decisions. No login, registration or persistent hand-history storage is required for this design.
 

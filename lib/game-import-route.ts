@@ -1,26 +1,104 @@
-import { IMPORT_COOKIE,readSharedGameImport,saveSharedGameImport,validateGameImport } from './game-import-store';
-import { readAnalysisBody } from './analyze-request-body';
-import { API_SECURITY_HEADERS } from './security-headers';
-const json=(data:unknown,status=200,headers:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{...API_SECURITY_HEADERS,'content-type':'application/json','cache-control':'private, no-store',...headers}});
+import { IMPORT_COOKIE, readSharedGameImport, saveSharedGameImport, validateGameImport, importSessionToken } from './game-import-store';
+import { AnalysisBodyError, readAnalysisBody, readBoundedBody } from './analyze-request-body';
+import { awaitWithSignal, createDeadline, OperationCancelledError } from './request-cancellation';
+import { BASIC_AUTH_CHALLENGE, checkAnalyzeAccess } from './analyze-access';
+import { isJsonContentType } from './analyze-request-security';
+import { createApiTelemetry } from './api-observability';
+
+const IMPORT_UNAVAILABLE = 'Hand import is temporarily unavailable. Please try again later.';
 /** Public channels must use TLS; configuration never comes from the request. */
-export function safeImportOrigin(value:string):boolean{
- try{const url=new URL(value);return url.origin===value&&(['https:'].includes(url.protocol)||(url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname)));}catch{return false;}
+export function safeImportOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.origin === value && (url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)));
+  } catch { return false; }
 }
-export async function handleGameImport(request:Request):Promise<Response>{
- const receiver=process.env.POKER_ANALYZER_ORIGIN,web=process.env.POKER_GAME_WEB_ORIGIN,backend=process.env.POKER_GAME_SERVER_URL,secret=process.env.ANALYZER_TRANSFER_SECRET;
- if(!receiver||!web||!backend||!secret||secret.length<32)return json({error:'Import integration is not configured'},503);
- if(![receiver,web,backend].every(safeImportOrigin)||new URL(receiver).hostname===new URL(web).hostname)return json({error:'Import requires canonical HTTPS origins and separate cookie hosts'},503);
- if(request.method==='GET'){try{const hand=await readSharedGameImport(request.headers.get('cookie'));return hand?json(hand):json({error:'No active imported hand'},404);}catch{return json({error:'Import store unavailable'},503);}}
- if(request.method!=='POST')return json({error:'Method not allowed'},405);
- if(request.headers.get('origin')!==receiver)return json({error:'Origin forbidden'},403);
- if(request.headers.get('content-type')?.split(';')[0]!=='application/json')return json({error:'JSON required'},415);
- try{
-  if(new URL(receiver).hostname===new URL(web).hostname)throw new Error('Use separate hosts to isolate session cookies');
-  const raw=await readAnalysisBody(request,request.signal,5000);if(raw.length>2048)return json({error:'Request too large'},413);
-  const b=JSON.parse(raw);if(!b||Object.keys(b).sort().join(',')!=='nonce,token'||typeof b.nonce!=='string'||! /^[a-f0-9]{32}$/.test(b.nonce)||typeof b.token!=='string'||! /^[A-Za-z0-9_-]{43}$/.test(b.token))return json({error:'Invalid transfer'},400);
-  const response=await fetch(new URL('/analysis/consume',backend),{method:'POST',headers:{authorization:`Bearer ${secret}`,'content-type':'application/json'},body:JSON.stringify({...b,audience:receiver}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)});
-  if(!response.ok)return json({error:response.status===503?'Transfer store unavailable; retry import':'Transfer expired, used or refused'},response.status===410?410:response.status===503?503:502);
-  const body=await response.text();if(body.length>2_000_000)throw new Error('Import too large');const hand=validateGameImport(JSON.parse(body));const token=await saveSharedGameImport(hand);
-  return json(hand,201,{'Set-Cookie':`${IMPORT_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${receiver.startsWith('https:')?'; Secure':''}`});
- }catch(error){return json({error:'Import failed validation or receiver is unavailable'},error instanceof Error&&/Shared import/.test(error.message)?503:400);}
+
+function parseTransfer(raw: string): { nonce: string; token: string } | null {
+  try {
+    const body: unknown = JSON.parse(raw);
+    if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).length !== 2 ||
+      !Object.hasOwn(body, 'nonce') || !Object.hasOwn(body, 'token')) return null;
+    const { nonce, token } = body as Record<string, unknown>;
+    return typeof nonce === 'string' && /^[a-f0-9]{32}$/.test(nonce) &&
+      typeof token === 'string' && /^[A-Za-z0-9_-]{43}$/.test(token) ? { nonce, token } : null;
+  } catch { return null; }
+}
+
+export async function handleGameImport(request: Request): Promise<Response> {
+  const { json } = createApiTelemetry('game_import');
+  const fail = (status: number, error: string, message: string, headers?: Record<string, string>) =>
+    json({ error, message }, status, headers);
+  const deadline = createDeadline(request.signal, 12_000, 'request');
+  try {
+    const denied = await awaitWithSignal(deadline.signal, () => checkAnalyzeAccess(request));
+    if (denied) return fail(denied.status, denied.error, 'Access to this service is unavailable.',
+      denied.status === 401 ? { 'WWW-Authenticate': BASIC_AUTH_CHALLENGE } : undefined);
+    if (request.method !== 'GET' && request.method !== 'POST') {
+      return fail(405, 'method_not_allowed', 'Request method is not supported.', { Allow: 'GET, POST' });
+    }
+    if (new URL(request.url).search) return fail(400, 'invalid_request', 'Unexpected query parameters.');
+    const { POKER_ANALYZER_ORIGIN: receiver, POKER_GAME_WEB_ORIGIN: web, POKER_GAME_SERVER_URL: backend,
+      ANALYZER_TRANSFER_SECRET: secret } = process.env;
+    if (!receiver || !web || !backend || !secret || !/^[!-~]{32,512}$/.test(secret) ||
+      ![receiver, web, backend].every(safeImportOrigin) ||
+      (process.env.VERCEL === '1' && [receiver, web, backend].some(origin => !origin.startsWith('https://'))) ||
+      new URL(receiver).hostname === new URL(web).hostname) {
+      return fail(503, 'import_unavailable', IMPORT_UNAVAILABLE);
+    }
+    const origin = request.headers.get('origin');
+    const site = request.headers.get('sec-fetch-site');
+    if ((origin !== null && origin !== receiver) || (site !== null && site !== 'same-origin') ||
+      (request.method === 'POST' && origin !== receiver)) {
+      return fail(403, 'request_origin_forbidden', 'This import request is not permitted.');
+    }
+
+    if (request.method === 'GET') {
+      const cookie = request.headers.get('cookie');
+      const hand = importSessionToken(cookie) ? await awaitWithSignal(deadline.signal, () => readSharedGameImport(cookie)) : null;
+      return hand ? json(hand, 200) : fail(404, 'import_not_found', 'No active imported hand.');
+    }
+
+    if (!isJsonContentType(request.headers.get('content-type'))) {
+      return fail(415, 'unsupported_media_type', 'Import requests must use application/json.');
+    }
+    const transfer = parseTransfer(await readAnalysisBody(request, deadline.signal, 5000, 2048));
+    if (!transfer) return fail(400, 'invalid_transfer', 'Invalid hand transfer.');
+
+    const upstream = createDeadline(deadline.signal, 5000, 'provider');
+    let hand;
+    try {
+      const response = await awaitWithSignal(upstream.signal, () => fetch(new URL('/analysis/consume', backend), {
+        method: 'POST', headers: { authorization: `Bearer ${secret}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ ...transfer, audience: receiver }), cache: 'no-store', redirect: 'error', signal: upstream.signal,
+      }));
+      upstream.check();
+      if (!response.ok) {
+        if (response.body) void response.body.cancel().catch(() => {});
+        if (response.status === 410) return fail(410, 'transfer_expired', 'Hand transfer expired. Start a new import.');
+        return fail(response.status === 503 ? 503 : 502, 'import_unavailable', IMPORT_UNAVAILABLE);
+      }
+      hand = validateGameImport(JSON.parse(await readBoundedBody(response, upstream.signal, 2_000_000)));
+      upstream.check();
+    } catch (error) {
+      if (error instanceof OperationCancelledError) throw error;
+      return fail(502, 'invalid_import_response', IMPORT_UNAVAILABLE);
+    } finally { upstream.dispose(); }
+
+    deadline.check();
+    const token = await awaitWithSignal(deadline.signal, () => saveSharedGameImport(hand));
+    deadline.check();
+    return json(hand, 201, { 'Set-Cookie': `${IMPORT_COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=1800${receiver.startsWith('https:') ? '; Secure' : ''}` });
+  } catch (error) {
+    if (error instanceof OperationCancelledError) {
+      return error.source === 'client' ? fail(400, 'invalid_request', 'Import was cancelled.') :
+        fail(error.source === 'body' ? 408 : 504, 'timeout', 'Import took too long. Please try again.');
+    }
+    if (error instanceof AnalysisBodyError) {
+      return error.code === 'request_too_large' ? fail(413, error.code, 'Import request is too large.') :
+        fail(400, error.code, 'Import request could not be read.');
+    }
+    return fail(503, 'import_unavailable', IMPORT_UNAVAILABLE);
+  } finally { deadline.dispose(); }
 }

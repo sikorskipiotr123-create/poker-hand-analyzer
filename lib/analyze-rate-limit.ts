@@ -51,7 +51,7 @@ export function getRedisConfig(): RedisConfig {
   try { endpoint = new URL(restUrl); } catch {
     throw new RedisRateLimitError('invalid_redis_url');
   }
-  if (endpoint.protocol !== 'https:') throw new RedisRateLimitError('invalid_redis_url');
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.hash) throw new RedisRateLimitError('invalid_redis_url');
   return { endpoint, token: restToken };
 }
 
@@ -63,6 +63,7 @@ export async function sendRedisCommand(config: RedisConfig, command: string[], s
     try {
       response = await awaitWithSignal(deadline.signal, () => fetch(config.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: { Authorization: `Bearer ${config.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify(command),
         signal: deadline.signal,

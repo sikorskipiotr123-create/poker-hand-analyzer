@@ -2,6 +2,7 @@ import { getApplicationAccessMode } from './lib/deployment-policy';
 import { NextResponse, type NextRequest } from 'next/server';
 import { documentSecurityHeaders, API_SECURITY_HEADERS } from './lib/security-headers';
 import { BASIC_AUTH_CHALLENGE } from './lib/analyze-access';
+import { createApiTelemetry } from './lib/api-observability';
 import { checkDeploymentAccess } from './lib/deployment-access';
 
 function isApiRequest(pathname: string): boolean {
@@ -31,7 +32,10 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   }
 
   const status = decision === 'misconfigured' ? 503 : 401;
+  const telemetry = createApiTelemetry('middleware');
+  telemetry.record(status);
   const headers = new Headers({
+    'X-Request-Id': telemetry.requestId,
     'Cache-Control': 'no-store',
     ...API_SECURITY_HEADERS,
   });

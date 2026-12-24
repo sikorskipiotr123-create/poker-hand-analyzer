@@ -17,6 +17,10 @@ function parseOrigin(value: string): string | null {
   } catch { return null; }
 }
 
+export function isJsonContentType(value: string | null): boolean {
+  return value !== null && value.length <= 1024 && JSON_CONTENT_TYPE.test(value);
+}
+
 const forbidden = (): RequestSecurityFailure => ({
   status: 403, error: 'request_origin_forbidden', message: 'This analysis request is not permitted.',
 });
@@ -31,7 +35,7 @@ export function checkAnalyzeRequestSecurity(
   trustedOrigins = process.env.AI_TRUSTED_ORIGINS,
 ): RequestSecurityFailure | null {
   const contentType = request.headers.get('content-type');
-  if (!contentType || contentType.length > 1024 || !JSON_CONTENT_TYPE.test(contentType)) {
+  if (!isJsonContentType(contentType)) {
     return { status: 415, error: 'unsupported_media_type', message: 'Analysis requests must use application/json.' };
   }
 

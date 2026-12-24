@@ -1,0 +1,86 @@
+// Run after npm run build. Two disposable Next production servers; no remote backends.
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { once } = require('node:events');
+const { createServer } = require('node:net');
+const { setTimeout: delay } = require('node:timers/promises');
+
+const secret = 'local-synthetic-http-test-secret-not-for-deployment';
+const auth = 'Basic ' + Buffer.from('access:' + secret).toString('base64');
+const id = /^[\da-f-]{36}$/;
+
+async function withServer(mode, test) {
+  const reservation = createServer();
+  reservation.listen(0, '127.0.0.1');
+  await once(reservation, 'listening');
+  const { port } = reservation.address();
+  await new Promise(resolve => reservation.close(resolve));
+  const child = spawn(process.execPath, [
+    require.resolve('next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', String(port),
+  ], {
+    env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
+      APPLICATION_ACCESS_MODE: mode, DEPLOYMENT_ACCESS_SECRET: secret, AI_ANALYSIS_DISABLED: 'true' },
+    stdio: 'ignore',
+  });
+  const done = once(child, 'close');
+  const get = (path, init = {}) => fetch(`http://127.0.0.1:${port}${path}`, {
+    ...init, redirect: 'manual', signal: AbortSignal.timeout(2000),
+  });
+  try {
+    let ready = false;
+    for (let i = 0; i < 50 && child.exitCode === null; i++) {
+      try { await (await get('/')).body.cancel(); ready = true; break; }
+      catch { await delay(100); }
+    }
+    assert.ok(ready, 'Production server did not start');
+    await test(get);
+  } finally {
+    child.kill('SIGTERM');
+    const timer = setTimeout(() => child.kill('SIGKILL'), 2000);
+    try { await done; } finally { clearTimeout(timer); }
+  }
+}
+
+async function main() {
+  const ai = { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' };
+  await withServer('private', async get => {
+    for (const [path, options] of [['/', {}], ['/api/analyze', ai], ['/api/poker-game/import', {}]]) {
+      const response = await get(path, options);
+      assert.equal(response.status, 401);
+      assert.match(response.headers.get('www-authenticate'), /^Basic /);
+      assert.match(response.headers.get('x-request-id'), id);
+      assert.match(response.headers.get('cache-control'), /no-store/);
+    }
+    assert.equal((await get('/', { headers: { authorization: auth } })).status, 200);
+  });
+  await withServer('public', async get => {
+    const page = await get('/');
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    const csp = page.headers.get('content-security-policy');
+    assert.match(csp, /frame-ancestors 'none'/);
+    assert.ok(csp.match(/'nonce-([^']+)'/)?.[1]);
+    assert.match(page.headers.get('cache-control'), /no-store/);
+    assert.ok(!html.includes(secret));
+    const asset = html.match(/<script[^>]+src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
+    assert.ok(asset);
+    assert.equal((await get(asset)).status, 200);
+    assert.equal((await get(`${asset}.map`)).status, 404);
+    assert.equal((await get('/api/ip-diagnostic', { method: 'POST' })).status, 404);
+    assert.equal((await get('/.env.local')).status, 404);
+    const invalid = await get('/api/analyze', { ...ai, headers: { 'content-type': 'text/plain' } });
+    assert.equal(invalid.status, 415);
+    assert.match(invalid.headers.get('x-request-id'), id);
+    assert.equal((await get('/api/analyze', { ...ai, headers: { ...ai.headers, 'sec-fetch-site': 'cross-site' } })).status, 403);
+    const disabled = await get('/api/analyze', { ...ai, headers: { ...ai.headers, 'sec-fetch-site': 'same-origin', 'sec-fetch-dest': 'empty' } });
+    assert.equal(disabled.status, 503);
+    assert.equal((await disabled.json()).error, 'ai_disabled');
+    const unconfigured = await get('/api/poker-game/import');
+    assert.equal(unconfigured.status, 503);
+    const error = await unconfigured.json();
+    assert.deepEqual(Object.keys(error).sort(), ['error', 'message']);
+    assert.equal(error.error, 'import_unavailable');
+  });
+  console.log('PASS production HTTP smoke: public and private access, CSP, source map and diagnostic absence, API origin rejection and safe responses.');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

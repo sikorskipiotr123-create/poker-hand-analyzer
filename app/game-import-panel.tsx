@@ -22,7 +22,7 @@ export function GameImportPanel({allowedGameOrigin}:{allowedGameOrigin:string}){
   const receive=async(event:MessageEvent)=>{
    if(event.source!==window.opener||event.origin!==game||event.data?.type!=='poker-game-transfer'||event.data?.nonce!==nonce||typeof event.data.token!=='string'||importing)return;
    importing=true;setMessage('Preparing Hand');
-   try{const response=await fetch('/api/poker-game/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nonce,token:event.data.token}),signal:AbortSignal.timeout(10000)});const body=await response.json();if(!response.ok)throw new Error(body.error??'Import failed');accept(body);window.opener?.postMessage({type:'poker-game-imported',nonce},game);}
+   try{const response=await fetch('/api/poker-game/import',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({nonce,token:event.data.token}),signal:AbortSignal.timeout(10000)});const body=await response.json();if(!response.ok)throw new Error(body.message??'Import failed');accept(body);window.opener?.postMessage({type:'poker-game-imported',nonce},game);}
    catch{setError('Import Failed — transfer expired, already used or not authorized. Return to Poker Game and try again.');window.opener?.postMessage({type:'poker-game-import-failed',nonce},game);}
   };
   window.addEventListener('message',receive);const ready=()=>{if(!importing)window.opener?.postMessage({type:'poker-game-ready',nonce},game);};ready();const interval=setInterval(ready,500);

@@ -176,7 +176,7 @@ The public demo uses no-login access with IP-based usage controls. The same code
 
 Local mathematical previews run in the browser. An explicit AI-review request sends the supplied hand, board, ranges, actions, stack assumptions and opponent context through the server to OpenAI. Do not include personal identifiers or confidential hand data. The application adds no accounts, analytics or persistent hand-history storage; browser localStorage stores the language preference. Redis stores expiring rate counters keyed by an HMAC-derived IP identifier and UTC day, not hand histories. Hosting and service providers may retain operational metadata under their own policies. Existing Google Fonts requests remain an external browser dependency.
 
-Production AI review uses **5 validated admissions per IP per UTC day and 100 globally per UTC day**, with Redis failure blocking analysis. The Vercel policy requires one normalized platform client IP without an arbitrary forwarding-header fallback; see [trust assumptions and validation](docs/trusted-client-ip.md). Shared IPs share a quota; origin checks are not bot authentication. See [deployment security boundaries](docs/security-hardening.md).
+Production AI review uses **5 validated admissions per IP per UTC day and 100 globally per UTC day**, with Redis failure blocking analysis. The Vercel policy requires one normalized platform client IP without an arbitrary forwarding-header fallback; see [trust assumptions and validation](docs/trusted-client-ip.md). Shared IPs share a quota; origin checks are not bot authentication. See [deployment security boundaries](docs/security-hardening.md) and the [local security hardening review](docs/SECURITY_HARDENING_REPORT.md).
 
 ## CI and security maintenance
 

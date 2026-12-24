@@ -5,13 +5,27 @@ import { chipsToBB,type HeroDecision,type PokerHandImportV1 } from './game-impor
 import { getRangeSummary,RANGE_HANDS } from './range';
 import { importedMathInput } from './game-import-analysis-client';
 export { importedMathInput,proposeImportRange } from './game-import-analysis-client';
+type ImportedRequest = { importedHand: string; language: 'pl' | 'en'; range: string[]; sequence: number; villainId: string };
+const labels = new Set(RANGE_HANDS.map(hand => hand.key));
+function validateImportedRequest(body: unknown): ImportedRequest {
+ const b = body as Record<string, unknown>;
+ if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).sort().join(',') !== 'importedHand,language,range,sequence,villainId' ||
+     typeof b.importedHand !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(b.importedHand) ||
+     typeof b.sequence !== 'number' || !Number.isSafeInteger(b.sequence) || b.sequence < 0 || b.sequence >= 300 ||
+     !Array.isArray(b.range) || !b.range.length || b.range.length > labels.size ||
+     b.range.some(key => typeof key !== 'string' || !labels.has(key)) || new Set(b.range).size !== b.range.length ||
+     typeof b.villainId !== 'string' || !/^[a-zA-Z0-9_-]{1,100}$/.test(b.villainId) ||
+     (b.language !== 'en' && b.language !== 'pl')) throw new AnalysisInputError('Invalid imported analysis request.');
+ return b as ImportedRequest;
+}
 /** Called only inside the normal analyze handler, after access/origin/body controls and before quota. */
 export function resolveImportedAnalysis(body:unknown,request:Request,providedHand?:PokerHandImportV1|null):AIAnalysisContext {
- const b=body as Record<string,unknown>;if(!b||Object.keys(b).sort().join(',')!=='importedHand,language,range,sequence,villainId'||typeof b.importedHand!=='string'||!Number.isSafeInteger(b.sequence)||!Array.isArray(b.range)||b.range.length===0||b.range.length>169||typeof b.villainId!=='string'||!['en','pl'].includes(String(b.language)))throw new AnalysisInputError('Invalid imported analysis request.');
+ return resolveValidatedImport(validateImportedRequest(body), request, providedHand);
+}
+function resolveValidatedImport(b: ImportedRequest, request: Request, providedHand?: PokerHandImportV1 | null): AIAnalysisContext {
  const hand=providedHand===undefined?readGameImport(request.headers.get('cookie')):providedHand;if(!hand||hand.handId!==b.importedHand)throw new AnalysisInputError('Imported hand session expired. Import again.');
  const d=decisionKnowledge(hand,Number(b.sequence));const hero=d.players.find(p=>p.id===d.heroId)!,villain=d.players.find(p=>p.id===b.villainId&&p.id!==d.heroId&&p.status!=='folded');if(!villain)throw new AnalysisInputError('Choose a live opponent at this decision.');
- const labels=b.range;if(labels.some(k=>typeof k!=='string'||!RANGE_HANDS.some(h=>h.key===k))||new Set(labels).size!==labels.length)throw new AnalysisInputError('Invalid editable range.');
- const keys=labels as string[];const blockers=[...d.heroCards,...d.board].map(toCard),summary=getRangeSummary(keys,blockers);if(!summary.selectedCombos)throw new AnalysisInputError('Range has no unblocked combinations.');
+ const keys=b.range;const blockers=[...d.heroCards,...d.board].map(toCard),summary=getRangeSummary(keys,blockers);if(!summary.selectedCombos)throw new AnalysisInputError('Range has no unblocked combinations.');
  const bb=(n:number)=>chipsToBB(n,hand.blinds.big),input=importedMathInput(hand,d);const pot=input.potBb,call=input.callBb,eff=bb(Math.min(hero.stack,villain.stack)),final=pot+call;
  const startHero=hand.players.find(p=>p.id===hero.id)!,startVillain=hand.players.find(p=>p.id===villain.id)!;
  const streetFirst=d.priorActions.find(a=>a.street===d.street&&!a.type.startsWith('post-'));const streetPot=bb(streetFirst?.potBefore??d.pot),streetEff=bb(Math.min(hero.stack+hero.streetCommitted,villain.stack+villain.streetCommitted));
@@ -20,4 +34,4 @@ export function resolveImportedAnalysis(body:unknown,request:Request,providedHan
  return {...base,importedDecision:{schemaVersion:1,participantCount:hand.participantCount,participants:hand.players,blinds:hand.blinds,decision:d,selectedVillainId:villain.id,rangeAssumption:'User-confirmed editable range; no solver or measured frequencies.'}};
 }
 
-export async function resolveImportedAnalysisRequest(body:unknown,request:Request):Promise<AIAnalysisContext>{return resolveImportedAnalysis(body,request,await readSharedGameImport(request.headers.get('cookie')));}
+export async function resolveImportedAnalysisRequest(body:unknown,request:Request):Promise<AIAnalysisContext>{const input=validateImportedRequest(body);return resolveValidatedImport(input,request,await readSharedGameImport(request.headers.get('cookie')));}
