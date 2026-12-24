@@ -95,3 +95,17 @@
 .guided-ai .ai-card-group { min-width: 0; }
 .guided-ai .ai-card-group h4 { margin: 0 0 10px; }
 .guided-ai .guided-ai-advanced { width: 100%; margin-top: 0; }
+
+.site-info-footer{border-top:1px solid var(--line);padding:20px clamp(16px,4vw,48px);color:var(--muted)}
+.site-info-footer nav{display:flex;flex-wrap:wrap;justify-content:center;gap:12px 24px}
+.site-info{max-width:860px;margin:0 auto;padding:clamp(16px,4vw,40px)}
+.site-info-top{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;margin-bottom:16px}
+.site-info-copy h1{font-size:clamp(26px,4vw,38px);font-weight:750;margin:0 0 16px}
+.site-info-copy h2{font-size:20px;font-weight:700;margin:22px 0 6px}
+.site-info-copy p,.site-info-copy li{margin:0 0 9px;color:#d2d9d0}
+.site-info-copy ul{list-style:disc;padding-inline-start:22px}
+.site-info a,.site-info-footer a{text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.site-info a:hover,.site-info-footer a:hover{color:var(--green)}
+.site-info-language{display:flex;gap:6px}
+.site-info-language button{border:1px solid var(--line);border-radius:8px;padding:5px 10px}
+.site-info-language button[aria-pressed=true]{border-color:var(--green);color:var(--green)}

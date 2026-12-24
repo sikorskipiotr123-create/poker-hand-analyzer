@@ -62,6 +62,16 @@ async function main() {
     assert.ok(csp.match(/'nonce-([^']+)'/)?.[1]);
     assert.match(page.headers.get('cache-control'), /no-store/);
     assert.ok(!html.includes(secret));
+    assert.ok(!page.headers.has('set-cookie'));
+    for (const [path, title] of [['/privacy', 'Polityka prywatności'], ['/contact', 'Kontakt']]) {
+      assert.ok(html.includes('href="' + path + '"'));
+      const info = await get(path);
+      assert.equal(info.status, 200);
+      assert.ok(!info.headers.has('set-cookie'));
+      const body = await info.text();
+      assert.ok(body.includes(title));
+      assert.ok(body.includes('mailto:'));
+    }
     const asset = html.match(/<script[^>]+src="(\/_next\/static\/[^"]+\.js)"/)?.[1];
     assert.ok(asset);
     assert.equal((await get(asset)).status, 200);
