@@ -1,4 +1,4 @@
-// Run after npm run build. Two disposable Next production servers; no remote backends.
+// Run after npm run build. Disposable Next production servers; no remote backends.
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
@@ -9,7 +9,7 @@ const secret = 'local-synthetic-http-test-secret-not-for-deployment';
 const auth = 'Basic ' + Buffer.from('access:' + secret).toString('base64');
 const id = /^[\da-f-]{36}$/;
 
-async function withServer(mode, test) {
+async function withServer(mode, test, extraEnv = {}) {
   const reservation = createServer();
   reservation.listen(0, '127.0.0.1');
   await once(reservation, 'listening');
@@ -19,7 +19,7 @@ async function withServer(mode, test) {
     require.resolve('next/dist/bin/next'), 'start', '--hostname', '127.0.0.1', '--port', String(port),
   ], {
     env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
-      APPLICATION_ACCESS_MODE: mode, DEPLOYMENT_ACCESS_SECRET: secret, AI_ANALYSIS_DISABLED: 'true' },
+      APPLICATION_ACCESS_MODE: mode, DEPLOYMENT_ACCESS_SECRET: secret, AI_ANALYSIS_DISABLED: 'true', ...extraEnv },
     stdio: 'ignore',
   });
   const done = once(child, 'close');
@@ -52,6 +52,12 @@ async function main() {
       assert.match(response.headers.get('cache-control'), /no-store/);
     }
     assert.equal((await get('/', { headers: { authorization: auth } })).status, 200);
+    const english = await get('/en', { headers: { authorization: auth } });
+    assert.equal(english.status, 200);
+    assert.equal(english.headers.get('x-robots-tag'), 'noindex');
+    assert.match(await (await get('/robots.txt')).text(), /Disallow: \/(?:\n|$)/);
+    assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /<loc>/);
+
   });
   await withServer('public', async get => {
     const page = await get('/');
@@ -63,6 +69,28 @@ async function main() {
     assert.match(page.headers.get('cache-control'), /no-store/);
     assert.ok(!html.includes(secret));
     assert.ok(!page.headers.has('set-cookie'));
+    assert.equal(page.headers.get('x-robots-tag'), null);
+    assert.match(html, /<html lang="pl"/);
+    assert.match(html, /<title>Kalkulator equity/);
+    assert.ok(/<link rel="canonical" href="https:\/\/poker-analyzer\.com\/?"/.test(html.split('</head>')[0]), 'Canonical missing from Polish document head');
+    assert.match(html, /<link rel="alternate" hrefLang="en" href="https:\/\/poker-analyzer\.com\/en"/i);
+    assert.match(html, /<a[^>]+href="\/en"/);
+    const english = await get('/en', { headers: { 'x-pha-document-language': 'pl' } });
+    assert.equal(english.status, 200);
+    const en = await english.text();
+    assert.match(en, /<html lang="en"/);
+    assert.match(en, /<title>Poker Equity Calculator/);
+    assert.match(en, /<h1>Poker Equity Calculator and Hand Analyzer<\/h1>/);
+    assert.match(en, /<link rel="canonical" href="https:\/\/poker-analyzer\.com\/en"/);
+    assert.ok(/<link rel="alternate" hrefLang="pl" href="https:\/\/poker-analyzer\.com\/?"/i.test(en.split('</head>')[0]), 'Polish alternate missing from English document head');
+    assert.match(await (await get('/robots.txt')).text(), /Sitemap: https:\/\/poker-analyzer\.com\/sitemap\.xml/);
+    const sitemap = await (await get('/sitemap.xml')).text();
+    assert.match(sitemap, /<loc>https:\/\/poker-analyzer\.com\/en<\/loc>/);
+    assert.match(sitemap, /hreflang="pl"/i);
+    assert.doesNotMatch(sitemap, /poker-game-import|\/api\//);
+    const importer = await (await get('/poker-game-import')).text();
+    assert.match(importer, /<meta name="robots" content="noindex, nofollow"/);
+
     for (const [path, title] of [['/privacy', 'Polityka prywatności'], ['/contact', 'Kontakt']]) {
       assert.ok(html.includes('href="' + path + '"'));
       const info = await get(path);
@@ -91,6 +119,13 @@ async function main() {
     assert.deepEqual(Object.keys(error).sort(), ['error', 'message']);
     assert.equal(error.error, 'import_unavailable');
   });
-  console.log('PASS production HTTP smoke: public and private access, CSP, source map and diagnostic absence, API origin rejection and safe responses.');
+  await withServer('public', async get => {
+    const preview = await get('/en');
+    assert.equal(preview.status, 200);
+    assert.equal(preview.headers.get('x-robots-tag'), 'noindex');
+    assert.match(await (await get('/robots.txt')).text(), /Disallow: \/(?:\n|$)/);
+    assert.doesNotMatch(await (await get('/sitemap.xml')).text(), /<loc>/);
+  }, { VERCEL: '1', VERCEL_ENV: 'preview' });
+  console.log('PASS production HTTP smoke: bilingual SEO, public and private access, CSP, API origin rejection and safe responses.');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

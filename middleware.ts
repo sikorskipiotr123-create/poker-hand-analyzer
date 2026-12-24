@@ -1,3 +1,4 @@
+import { isPublicSearchEnvironment, REQUEST_LANGUAGE_HEADER } from './lib/site-seo';
 import { getApplicationAccessMode } from './lib/deployment-policy';
 import { NextResponse, type NextRequest } from 'next/server';
 import { documentSecurityHeaders, API_SECURITY_HEADERS } from './lib/security-headers';
@@ -23,11 +24,13 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
     const securityHeaders = api ? API_SECURITY_HEADERS : documentSecurityHeaders(nonce);
     const forwardedHeaders = new Headers(request.headers);
     forwardedHeaders.delete('x-nonce');
+    forwardedHeaders.set(REQUEST_LANGUAGE_HEADER, /^\/en\/?$/.test(request.nextUrl.pathname) ? 'en' : 'pl');
     forwardedHeaders.delete('content-security-policy-report-only');
     forwardedHeaders.set('content-security-policy', securityHeaders['Content-Security-Policy']);
     const response = NextResponse.next({ request: { headers: forwardedHeaders } });
     for (const [name, value] of Object.entries(securityHeaders)) response.headers.set(name, value);
     response.headers.set('Cache-Control', 'private, no-store');
+    if (!isPublicSearchEnvironment()) response.headers.set('X-Robots-Tag', 'noindex');
     return response;
   }
 
@@ -36,6 +39,7 @@ export async function middleware(request: NextRequest): Promise<NextResponse> {
   telemetry.record(status);
   const headers = new Headers({
     'X-Request-Id': telemetry.requestId,
+    'X-Robots-Tag': 'noindex',
     'Cache-Control': 'no-store',
     ...API_SECURITY_HEADERS,
   });

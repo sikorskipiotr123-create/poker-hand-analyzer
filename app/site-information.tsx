@@ -25,7 +25,7 @@ export function SiteInformation({ page }: { page: 'privacy' | 'contact' }) {
   const mail = <a href={`mailto:${email}`}>{email}</a>;
   return <main className="site-info">
     <div className="site-info-top">
-      <Link href="/">{t.home}</Link>
+      <Link href={language === 'en' ? '/en' : '/'}>{t.home}</Link>
       <div className="site-info-language" role="group" aria-label={language === 'pl' ? 'Język' : 'Language'}>
         <button type="button" lang="pl" aria-pressed={language === 'pl'} onClick={() => setLanguage('pl')}>PL</button>
         <button type="button" lang="en" aria-pressed={language === 'en'} onClick={() => setLanguage('en')}>EN</button>

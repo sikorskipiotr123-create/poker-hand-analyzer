@@ -5,6 +5,8 @@ import { BASE_SECURITY_HEADERS, BASE_CSP } from './lib/security-headers';
 
 const nextConfig: NextConfig = {
   productionBrowserSourceMaps: false,
+  // Metadata is local and synchronous. Keep canonical/hreflang in the initial document head.
+  htmlLimitedBots: /.*/,
   async headers() {
     // Baseline also covers public static assets and framework-generated responses.
     // Middleware supplies a fresh nonce policy for documents; the API supplies default-src none.
