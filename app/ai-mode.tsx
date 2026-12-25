@@ -32,14 +32,17 @@ type Props = {
   hero: Card[]; villain: Card[]; board: Card[]; ready: boolean; duplicate: boolean; boardGap: boolean;
 };
 
-function CardGroup({ title, slots, getCard, setActive, clearCards }: {
-  title: string; slots: string[]; getCard: Props['getCard'];
+function CardGroup({ title, subtitle, slots, getCard, setActive, clearCards }: {
+  title: string; subtitle?: string; slots: string[]; getCard: Props['getCard'];
   setActive: Props['setActive']; clearCards: Props['clearCards'];
 }) {
   const { t } = useLanguage();
   const isBoard = slots[0].startsWith('b');
-  return <div className="ai-card-group">
-    <h4>{title}</h4>
+  return <div className={isBoard ? 'player-input board-input' : 'player-input'}>
+    {isBoard ? <div className="player-input-head"><div>
+      <span className="player-kicker">{title}</span>
+      <h3>{t('board')} <span className="board-count">{slots.filter(slot => getCard(slot)).length} / 5</span></h3>
+    </div></div> : <h3>{title}{subtitle && <> <small>{subtitle}</small></>}</h3>}
     <div className={isBoard ? 'board-input-row' : 'input-card-row'}>
       {slots.map((slot, index) => <CardSlot key={slot} card={getCard(slot)} compact
         label={isBoard ? index < 3 ? `${t('flop')} ${index + 1}` : t(index === 3 ? 'turn' : 'river') : t('cardNumber', { number: index + 1 })}
@@ -210,11 +213,11 @@ export function AIModePanel(props: Props) {
     {(props.duplicate || props.boardGap || props.villain.length === 1 || emptyCustomRange || actionState.errors.length > 0) && <div className="validation-stack">{props.boardGap && <div className="validation warning">{t('boardGapError')}</div>}{props.duplicate && <div className="validation error">{t('duplicateError')}</div>}{props.villain.length === 1 && <div className="validation warning">{t('villainCardsOptional')}</div>}{emptyCustomRange && <div className="validation warning">{t('emptyCustomRange')}</div>}{actionState.errors.filter((error) => error.index === null).map((error) => <div className="validation error" key={error.message}>{translateActionError(error.message,language,t)}</div>)}</div>}
     <div className="ai-form-grid">
       <section className="surface ai-section">
-        <div className="ai-section-title"><div><h3>{t('enterCards')}</h3></div></div>
-        <div className="ai-card-inputs">
+        <h2 className="guided-heading">{t('enterCards')}</h2>
+        <div className="input-groups">
           <div className="guided-hands">
-            <CardGroup title={t('you')} slots={['h1','h2']} getCard={props.getCard} setActive={props.setActive} clearCards={props.clearCards}/>
-            <CardGroup title={t('villainOptional')} slots={['v1','v2']} getCard={props.getCard} setActive={props.setActive} clearCards={props.clearCards}/>
+            <CardGroup title={t('you')} subtitle={t('hero')} slots={['h1','h2']} getCard={props.getCard} setActive={props.setActive} clearCards={props.clearCards}/>
+            <CardGroup title={t('opponent')} subtitle={t('optional')} slots={['v1','v2']} getCard={props.getCard} setActive={props.setActive} clearCards={props.clearCards}/>
           </div>
           <CardGroup title={t('communityCards')} slots={Array.from({ length: props.visibleBoardCards }, (_, index) => `b${index}`)} getCard={props.getCard} setActive={props.setActive} clearCards={props.clearCards}/>
         </div>

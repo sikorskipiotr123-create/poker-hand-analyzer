@@ -1,6 +1,6 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { boardTexture, Card, cardKey, compare, deck, evaluate, parseCard, rankLabel, suitLabel, Suit } from '../lib/poker';
 import { calculateCallAnalysis, EV_BREAK_EVEN_TOLERANCE } from '../lib/calculations';
 import { calculateMatchupEquity, getLegacyRangePreset, getRangePreset, type EquitySide } from '../lib/range';
@@ -18,6 +18,7 @@ function Metric({label,value,detail,featured=false,positive}:{label:string;value
 
 export default function Home(){
  const {language,setLanguage,t,number}=useLanguage();
+ const resultPanel = useRef<HTMLElement>(null);
  const [cards,setCards]=useState<Record<string,string>>({});const [active,setActive]=useState<string|null>(null);const [pot,setPot]=useState('');const [bet,setBet]=useState('');const [call,setCall]=useState('');const [selectedRange,setSelectedRange]=useState<string[]>(()=>getRangePreset('standard'));const [heroRange,setHeroRange]=useState<string[]>(()=>getRangePreset('standard'));const [heroMode,setHeroMode]=useState<'hand'|'range'>('hand');const [villainMode,setVillainMode]=useState<'hand'|'range'>('hand');const [busy,setBusy]=useState(false);const [equity,setEquity]=useState<{equity:number;heroWinPercent:number;villainWinPercent:number;tiePercent:number;wins:number;ties:number;losses:number;samples:number;method?:'exact'|'monte-carlo';durationMs:number}|null>(null);const [simulationCount,setSimulationCount]=useState(8000);const [equityLoading,setEquityLoading]=useState(false);const [equityProgress,setEquityProgress]=useState(0);const [equityError,setEquityError]=useState<string|null>(null);const [analysisMode,setAnalysisMode]=useState<'math'|'ai'>('math');
  const get=(id:string)=>cards[id]?parseCard(cards[id]):null;const hero=[get('h1'),get('h2')].filter(Boolean) as Card[],villain=[get('v1'),get('v2')].filter(Boolean) as Card[],board=Array.from({length:5},(_,i)=>get(`b${i}`)).filter(Boolean) as Card[];const activeMathKeys=[...(heroMode==='hand'?['h1','h2']:[]),...(villainMode==='hand'?['v1','v2']:[]),'b0','b1','b2','b3','b4'];const selected=analysisMode==='math'?activeMathKeys.map(key=>cards[key]).filter(Boolean):Object.values(cards);
  const duplicate=selected.length!==new Set(selected).size;const flopCount=[get('b0'),get('b1'),get('b2')].filter(Boolean).length;const boardGap=(flopCount>0&&flopCount<3)||Boolean((get('b3')&&flopCount<3)||(get('b4')&&!get('b3')));const heroReady=heroMode==='hand'?hero.length===2:heroRange.length>0;const villainReady=villainMode==='hand'?villain.length===2:selectedRange.length>0;const ready=heroReady&&villainReady&&!duplicate&&!boardGap;
@@ -51,18 +52,13 @@ export default function Home(){
  const equityLabel=equity?.method==='exact'?t('exactEnumeration'):equity?.method==='monte-carlo'?t('monteCarloEstimate'):t('equity');const matchupLabel=`${heroMode==='hand'?t('specificHand'):t('range')} VS ${villainMode==='hand'?t('specificHand'):t('range')}`;
 
  return <main className="app-shell">
-  <header className="topbar"><div className="topbar-inner"><a href="#top" className="brand"><span className="brand-mark">♠</span><span><b>{t('appName')}</b></span></a><div className="game-pill"><i/> {t('game')} <span>·</span> {t('noLimit')}</div><div className="top-actions"><nav className="language-switch" aria-label={t('language')}><Link href="/" hrefLang="pl" lang="pl" aria-label={t('polish')} aria-current={language==='pl'?'page':undefined} className={language==='pl'?'active':''} onClick={()=>setLanguage('pl')}>PL</Link><Link href="/en" hrefLang="en" lang="en" aria-label={t('english')} aria-current={language==='en'?'page':undefined} className={language==='en'?'active':''} onClick={()=>setLanguage('en')}>EN</Link></nav>{analysisMode==='ai'&&<><button onClick={loadDemo} className="button button-primary">{t('demo')}</button><button onClick={clear} className="button button-secondary">{t('clearHand')}</button></>}</div></div></header>
+  <header className="topbar"><div className="topbar-inner"><a href="#top" className="brand"><span className="brand-mark">♠</span><span><b>{t('appName')}</b></span></a><div className="game-pill"><i/> {t('game')} <span>·</span> {t('noLimit')}</div><div className="top-actions"><nav className="language-switch" aria-label={t('language')}><Link href="/" hrefLang="pl" lang="pl" aria-label={t('polish')} aria-current={language==='pl'?'page':undefined} className={language==='pl'?'active':''} onClick={()=>setLanguage('pl')}>PL</Link><Link href="/en" hrefLang="en" lang="en" aria-label={t('english')} aria-current={language==='en'?'page':undefined} className={language==='en'?'active':''} onClick={()=>setLanguage('en')}>EN</Link></nav><div className="hand-actions"><button type="button" onClick={loadDemo} className="button button-primary">{t('demo')}</button><button type="button" onClick={clear} className="button button-secondary">{t('clearHand')}</button></div></div></div></header>
   <div id="top" className="page-wrap"><div className="intro-row"><div><h1>{t('analyzerHeadline')}</h1><p>{t('analyzerIntro')}</p></div></div>
    <section className="analysis-mode-switch" aria-label={t('modeLabel')}><div className="analysis-mode-buttons" role="tablist"><button role="tab" aria-selected={analysisMode==='math'} className={analysisMode==='math'?'active':''} onClick={()=>setAnalysisMode('math')}>{t('mathMode')}</button><button role="tab" aria-selected={analysisMode==='ai'} className={analysisMode==='ai'?'active':''} onClick={()=>setAnalysisMode('ai')}>{t('fullHandMode')}</button></div></section>
    <div hidden={analysisMode !== 'math'}><div className="workspace-grid guided-workspace">
     {(boardGap||duplicate)&&<div className="validation-stack">{boardGap&&<div className="validation warning">{t('boardGapError')}</div>}{duplicate&&<div className="validation error">{t('duplicateError')}</div>}</div>}
     <section className="surface input-panel"><h2 className="guided-heading">{t('enterCards')}</h2>
-    <p className="input-note">{t('guidedStartHint')}</p>
-    <div className="guided-actions">
-     <button type="button" className="button button-primary" onClick={()=>{setHeroMode('hand');setActive(get('h1')&&!get('h2')?'h2':'h1')}}>{t(hero.length===2?'editYourCards':'chooseYourCards')}</button>
-     <button type="button" className="button button-secondary" onClick={loadDemo}>{t('demo')}</button>
-     {(Object.keys(cards).length>0||pot||bet||call)&&<button type="button" className="text-button" onClick={clear}>{t('clearHand')}</button>}
-    </div><div className="input-groups">
+    <div className="input-groups">
      <div className="guided-hands">
       <div className="player-input"><h3>{t('you')} <small>{t('hero')}</small></h3>
        <div className="input-card-row">
@@ -93,7 +89,7 @@ export default function Home(){
      <div className="hand-readouts"><div className="hand-readout"><span>{t('yourHolding')}</span><strong>{heroMode==='range'?t('heroRangeLabel'):ready?heroHand?.label:t('completeYourCards')}</strong></div><div className="hand-readout"><span>{t('villainHolding')}</span><strong>{exact?villainHand?.label:t('opponentRange')}</strong></div></div>
      {showdown&&<div className="showdown-banner"><span>{t('showdownResult')}</span><strong>{showdown}</strong></div>}
     </section>
-    <aside className="surface result-panel"><div className="result-top"><div><span className="player-kicker">{t('resultEyebrow')}</span><h2>{t('handAnalysis')}</h2><span className="matchup-chip">{matchupLabel}</span></div><span className="math-badge">{t('mathOnly')}</span></div>
+    <aside ref={resultPanel} tabIndex={-1} aria-labelledby="math-result" className="surface result-panel"><div className="result-top"><div><span className="player-kicker">{t('resultEyebrow')}</span><h2 id="math-result">{t('handAnalysis')}</h2><span className="matchup-chip">{matchupLabel}</span></div><span className="math-badge">{t('mathOnly')}</span></div>
      <div className="equity-primary" role="status"><Metric label={equityLabel} value={equity?`${number(equity.equity*100,1)}%`:equityLoading?'…':'—'} detail={equity?`${t('heroWinsPercent',{value:number(equity.heroWinPercent,1)})} · ${t('villainWinsPercent',{value:number(equity.villainWinPercent,1)})} · ${t('tiesPercent',{value:number(equity.tiePercent,1)})}`:equityError?t('equityCalculationError'):(equityLoading?t('calculatingEquity'):ready?t('equityUnavailable'):t('completeDeal'))} featured/></div>
      {stakesReady&&<>
      <div className={`recommendation-card ${!ready||analysis.callEv===null?'recommendation-pending':Math.abs(analysis.callEv??Infinity)<=EV_BREAK_EVEN_TOLERANCE?'recommendation-pending':(analysis.callEv??0)>0?'recommendation-call':'recommendation-fold'}`}><span className="recommendation-label">{t('recommendation')}</span><strong>{!ready?(heroMode==='range'&&!heroRange.length||villainMode==='range'&&!selectedRange.length?t('chooseRange'):t('completeDeal')):finalPot>0?recommendation:t('completeStakes')}</strong><span>{t('compareEquity')}</span></div>
@@ -119,8 +115,23 @@ export default function Home(){
    {heroMode==='range'&&<RangeMatrixPanel title={t('matrixHeroTitle')} eyebrow={t('matrixHeroEyebrow')} description={t('matrixHeroDescription')} selectedRange={heroRange} onRangeChange={setHeroRange} blockers={heroRangeBlockers} equity={equity?.equity??null} calculating={equityLoading&&ready} progress={equityProgress}/>}
    {villainMode==='range'&&<RangeMatrixPanel title={t('matrixTitle')} eyebrow={t('matrixEyebrow')} description={t('matrixDescription')} selectedRange={selectedRange} onRangeChange={setSelectedRange} blockers={rangeBlockers} equity={equity?.equity??null} calculating={equityLoading&&ready} progress={equityProgress}/>}
    </details>
-   <footer className="page-footer"><span>{t('appName')}</span><span>{equity?.method==='exact'?t('exactEnumeration'):equity?.method==='monte-carlo'?t('monteCarloEstimate'):t('equity')} · {equity?number(equity.samples,0):0} {equity?.method==='monte-carlo'?t('simulations'):exact&&heroMode==='hand'?t('runouts'):t('rangeCases')} · {equity?`${number(equity.durationMs,1)} ms`:'—'}</span></footer></div><div hidden={analysisMode !== 'ai'}><AIModePanel clearCards={clearCards} visibleBoardCards={visibleBoardCards} cards={cards} getCard={get} setActive={setActive} hero={hero} villain={villain} board={board} ready={aiReady} duplicate={duplicate} boardGap={boardGap}/></div>
-   <section className="surface seo-explainer" aria-labelledby="analyzer-guide"><h2 id="analyzer-guide">{t('analyzerGuideHeading')}</h2><p>{t('analyzerGuideMath')}</p><p>{t('analyzerGuideAI')}</p></section>
+   <footer className="page-footer"><span>{t('appName')}</span><span>{equity?.method==='exact'?t('exactEnumeration'):equity?.method==='monte-carlo'?t('monteCarloEstimate'):t('equity')} · {equity?number(equity.samples,0):0} {equity?.method==='monte-carlo'?t('simulations'):exact&&heroMode==='hand'?t('runouts'):t('rangeCases')} · {equity?`${number(equity.durationMs,1)} ms`:'—'}</span></footer>
+   <section className="surface seo-explainer" aria-labelledby="analyzer-guide">
+    <h2 id="analyzer-guide">{t('analyzerGuideHeading')}</h2>
+    <ol>
+     <li>{t('analyzerGuideHands')}</li>
+     <li>{t('analyzerGuideBoard')}</li>
+     <li>{t('analyzerGuideResult')}</li>
+    </ol>
+    <p>{t('analyzerGuideOdds')}</p>
+    <p>{t('analyzerGuideExample')}</p>
+    <button type="button" className="button button-secondary" onClick={() => {
+     loadDemo();
+     resultPanel.current?.focus();
+    }}>{t('analyzerGuideTry')}</button>
+    <p>{t('analyzerGuideAI')}</p>
+   </section>
+   </div><div hidden={analysisMode !== 'ai'}><AIModePanel clearCards={clearCards} visibleBoardCards={visibleBoardCards} cards={cards} getCard={get} setActive={setActive} hero={hero} villain={villain} board={board} ready={aiReady} duplicate={duplicate} boardGap={boardGap}/></div>
   </div>
   {active&&<div className="modal-backdrop" onClick={()=>setActive(null)}><div role="dialog" aria-modal="true" aria-label={t('cardPickerTitle')} className="card-modal" onClick={event=>event.stopPropagation()}><div className="modal-head"><div><span className="player-kicker">{t('cardPickerEyebrow')}</span><h2>{active.startsWith('b')
    ? active==='b3'?t('turn'):active==='b4'?t('river'):`${t('flop')} · ${t('cardNumber',{number:Number(active.slice(1))+1})}`
