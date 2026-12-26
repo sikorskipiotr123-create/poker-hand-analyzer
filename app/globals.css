@@ -91,7 +91,10 @@
 
 .guided-ai { max-width: 1000px; margin-inline: auto; }
 .guided-ai .ai-form-grid { grid-template-columns: minmax(0, 1fr); }
-.guided-ai .input-groups { grid-template-columns: minmax(0, 1fr); }
+.guided-workspace .input-groups, .guided-ai .input-groups {
+  grid-template-columns: minmax(0, 1fr);
+}
+.input-groups > .board-input { grid-column: 1 / -1; }
 .guided-ai .guided-ai-advanced { width: 100%; margin-top: 0; }
 
 .site-info-footer{border-top:1px solid var(--line);padding:20px clamp(16px,4vw,48px);color:var(--muted)}
@@ -114,12 +117,34 @@
 .seo-explainer button{margin:14px 0 4px}
 .result-panel:focus{outline:2px solid currentColor;outline-offset:4px}
 
-.hand-actions { display: flex; flex-wrap: wrap; gap: 7px; }
-@media (max-width: 700px) {
-  .topbar-inner:has(.hand-actions) .top-actions { flex: 1 1 100%; justify-content: space-between; }
+.hand-actions { display: flex; align-items: center; gap: 7px; }
+.topbar-inner > .top-actions { align-items: center; }
+
+@media (max-width: 700px), (max-width: 1024px) and (max-height: 540px) and (orientation: landscape) {
+  .guided-hands { grid-template-columns: minmax(0, 1fr); }
+  .board-input-row .card-slot { white-space: normal; text-align: center; }
+  .analysis-mode-buttons { width: 100%; }
+  .analysis-mode-buttons button { flex: 1 1 0; min-width: 0; padding: 6px 9px; }
 }
-@media (max-width: 480px) {
-  .guided-ai .guided-hands { grid-template-columns: minmax(0, 1fr); }
+
+@media (max-width: 700px) {
+  .topbar-inner > .top-actions {
+    display: grid;
+    flex: 1 1 100%;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .hand-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hand-actions .button { min-width: 0; padding: 5px 6px; white-space: normal; line-height: 1.15; }
+}
+
+@media (min-width: 701px) and (max-width: 1024px) and (max-height: 540px) and (orientation: landscape) {
+  .topbar { height: auto; }
+  .topbar-inner { height: auto; padding-block: 8px; justify-content: space-between; gap: 12px; }
+  .topbar-inner > .game-pill { display: none; }
+  .topbar-inner > .top-actions { flex-wrap: nowrap; }
+  .page-wrap { padding-top: 20px; }
+  .intro-row h1 { font-size: clamp(26px, 5vw, 36px); }
+  .modal-backdrop { padding: 12px; }
 }
 
 .matrix-scroll-hint { display: none; }
