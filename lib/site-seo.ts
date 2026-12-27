@@ -9,7 +9,7 @@ export const HOME_PATH = { pl: '/', en: '/en' } as const;
 const homeContent = {
   pl: {
     title: 'Kalkulator equity w pokerze – Texas Hold’em',
-    description: 'Oblicz equity, pot odds i EV sprawdzenia w Texas Hold’em. Porównaj konkretne ręce lub zakresy i przeanalizuj przebieg rozdania z AI.',
+    description: 'Sprawdź szanse na wygraną w Texas Hold’em. Porównaj dwie ręce lub oblicz equity przeciwko zakresowi rywala. Wypróbuj gotowe rozdanie.',
     locale: 'pl_PL',
   },
   en: {

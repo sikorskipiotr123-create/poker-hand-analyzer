@@ -115,6 +115,7 @@
 .seo-explainer ol{margin:12px 0;padding-inline-start:24px;list-style:decimal;color:var(--muted);max-width:80ch}
 .seo-explainer li+li{margin-top:6px}
 .seo-explainer button{margin:14px 0 4px}
+.seo-explainer h3{margin:18px 0 0;font-size:17px;font-weight:700}
 .result-panel:focus{outline:2px solid currentColor;outline-offset:4px}
 
 .hand-actions { display: flex; align-items: center; gap: 7px; }

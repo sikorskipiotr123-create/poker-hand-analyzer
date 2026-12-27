@@ -9,7 +9,15 @@ import { CardSlot, PlayingCard } from './card-slot';
 import { AIModePanel } from './ai-mode';
 import { useLanguage } from './providers';
 
-const demo={hero:['As','Kd'],villain:['Qc','Qh'],board:['Ks','7d','2c','9h','3s'],pot:120,bet:60,call:60};
+const riverExample = {
+ cards: {h1:'14s',h2:'13d',v1:'12c',v2:'12h',b0:'13s',b1:'7d',b2:'2c',b3:'9h',b4:'3s'},
+ pot: '120', bet: '60', call: '60',
+};
+const turnExample = {
+ cards: {h1:'14s',h2:'14d',v1:'13c',v2:'13h',b0:'12c',b1:'8d',b2:'5s',b3:'2h'},
+};
+
+type Example = {cards: Record<string, string>; pot?: string; bet?: string; call?: string};
 
 function PanelHeading({eyebrow,title,aside}:{eyebrow:string;title:string;aside?:React.ReactNode}){return <div className="panel-heading"><div><div className="eyebrow">{eyebrow}</div><h2>{title}</h2></div>{aside}</div>}
 function NumberInput({label,value,onChange}:{label:string;value:string;onChange:(v:string)=>void}){return <label className="number-field"><span>{label}</span><div className="number-control"><span className="unit">bb</span><input aria-label={label} type="number" min="0" value={value} onChange={e=>onChange(e.target.value)}/></div></label>}
@@ -27,7 +35,19 @@ export default function Home(){
  const flopSlots = ['b0', 'b1', 'b2'];
  const visibleBoardCards = cards.b3 || cards.b4 ? 5 : flopCount === 3 ? 4 : 3;
  const stakesReady = [pot, bet, call].every(value => value.trim() !== '' && Number.isFinite(Number(value)) && Number(value) >= 0);
- const loadDemo=()=>{const next:Record<string,string>={h1:'14s',h2:'13d',v1:'12c',v2:'12h',b0:'13s',b1:'7d',b2:'2c',b3:'9h',b4:'3s'};setCards(next);setHeroMode('hand');setVillainMode('hand');setPot(String(demo.pot));setBet(String(demo.bet));setCall(String(demo.call))};
+ const loadExample = ({cards, pot = '', bet = '', call = ''}: Example) => {
+  setCards(cards);
+  setHeroMode('hand');
+  setVillainMode('hand');
+  setPot(pot);
+  setBet(bet);
+  setCall(call);
+ };
+ const loadDemo = () => loadExample(riverExample);
+ const showExample = (example: Example) => {
+  loadExample(example);
+  resultPanel.current?.focus();
+ };
  const clear=()=>{setCards({});setPot('');setBet('');setCall('')};
  const clearCards = (slots: string[]) => {
   setCards(previous => {
@@ -125,10 +145,16 @@ export default function Home(){
     </ol>
     <p>{t('analyzerGuideOdds')}</p>
     <p>{t('analyzerGuideExample')}</p>
-    <button type="button" className="button button-secondary" onClick={() => {
-     loadDemo();
-     resultPanel.current?.focus();
-    }}>{t('analyzerGuideTry')}</button>
+    <button type="button" className="button button-secondary" onClick={() => showExample(riverExample)}>{t('analyzerGuideTry')}</button>
+    <h3>{t('analyzerTurnHeading')}</h3>
+    <p>{t('analyzerTurnExample')}</p>
+    <button type="button" className="button button-secondary" onClick={() => showExample(turnExample)}>{t('analyzerTurnTry')}</button>
+    <h3>{t('analyzerRangeHeading')}</h3>
+    <ol>
+     <li>{t('analyzerRangeSetup')}</li>
+     <li>{t('analyzerRangeSelect')}</li>
+     <li>{t('analyzerRangeCompare')}</li>
+    </ol>
     <p>{t('analyzerGuideAI')}</p>
    </section>
    </div><div hidden={analysisMode !== 'ai'}><AIModePanel clearCards={clearCards} visibleBoardCards={visibleBoardCards} cards={cards} getCard={get} setActive={setActive} hero={hero} villain={villain} board={board} ready={aiReady} duplicate={duplicate} boardGap={boardGap}/></div>
